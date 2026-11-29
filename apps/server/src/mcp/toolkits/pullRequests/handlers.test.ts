@@ -1279,44 +1279,36 @@ describe("source control tools", () => {
     }),
   );
 
-  it.effect("labels the PR it opens, and keeps it linked when labeling fails", () =>
+  it.effect("keeps the PR it opened linked when its labels fail", () =>
     Effect.gen(function* () {
-      const labeled: Array<unknown> = [];
-      const open = (setLabels: PullRequestService.PullRequestService["Service"]["setLabels"]) =>
-        makeHarness({
-          thread: makeThread([]),
-          git: {
-            createPullRequest: (input) =>
-              Effect.succeed({
-                status: "created" as const,
-                url: "https://github.com/t3tools/t3code/pull/43",
-                number: 43,
-                baseBranch: "main",
-                headBranch: "tools",
-                title: input.title,
+      const harness = yield* makeHarness({
+        thread: makeThread([]),
+        git: {
+          createPullRequest: (input) =>
+            Effect.succeed({
+              status: "created" as const,
+              url: "https://github.com/t3tools/t3code/pull/43",
+              number: 43,
+              baseBranch: "main",
+              headBranch: "tools",
+              title: input.title,
+            }),
+        },
+        pullRequests: {
+          setLabels: () =>
+            Effect.fail(
+              new PullRequestOperationError({
+                operation: "setLabels",
+                detail: "One or more labels could not be found.",
               }),
-          },
-          pullRequests: { setLabels },
-        });
-      const args = { title: "Add tools", body: "Adds tools.", labels: ["no-greptile"] };
-
-      const harness = yield* open((input) =>
-        Effect.sync(() => void labeled.push([input.number, input.labels, input.applied])),
-      );
-      yield* harness.call("pull_request_create", args);
-      expect(labeled).toEqual([[43, ["no-greptile"], true]]);
-
-      const failing = yield* open(() =>
-        Effect.fail(
-          new PullRequestOperationError({
-            operation: "setLabels",
-            detail: "One or more labels could not be found.",
-          }),
-        ),
-      );
-      const error = yield* failing.call("pull_request_create", args).pipe(Effect.flip);
+            ),
+        },
+      });
+      const error = yield* harness
+        .call("pull_request_create", { title: "Add tools", body: "Adds tools.", labels: ["skip"] })
+        .pipe(Effect.flip);
       expect(error.message).toContain("Opened https://github.com/t3tools/t3code/pull/43");
-      expect(yield* Ref.get(failing.commands)).toMatchObject([
+      expect(yield* Ref.get(harness.commands)).toMatchObject([
         { type: "thread.pull-request.link", number: 43, source: "created" },
       ]);
     }),

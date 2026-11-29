@@ -1247,7 +1247,7 @@ const make = Effect.gen(function* () {
               Effect.mapError(
                 (error) =>
                   new PullRequestForgeError({
-                    detail: `Opened ${created.url}, but could not add its labels: ${error.message}`,
+                    detail: `Opened ${created.url}, but could not add its labels. Add them with pull_request_update.`,
                     cause: error,
                   }),
               ),
