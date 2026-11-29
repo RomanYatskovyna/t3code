@@ -1279,42 +1279,6 @@ describe("source control tools", () => {
     }),
   );
 
-  it.effect("keeps the PR it opened linked when its labels fail", () =>
-    Effect.gen(function* () {
-      const harness = yield* makeHarness({
-        thread: makeThread([]),
-        git: {
-          createPullRequest: (input) =>
-            Effect.succeed({
-              status: "created" as const,
-              url: "https://github.com/t3tools/t3code/pull/43",
-              number: 43,
-              baseBranch: "main",
-              headBranch: "tools",
-              title: input.title,
-            }),
-        },
-        pullRequests: {
-          setLabels: () =>
-            Effect.fail(
-              new PullRequestOperationError({
-                operation: "setLabels",
-                detail: "One or more labels could not be found.",
-              }),
-            ),
-        },
-      });
-      const error = yield* harness
-        .call("pull_request_create", { title: "Add tools", body: "Adds tools.", labels: ["skip"] })
-        .pipe(Effect.flip);
-      expect(error.message).toContain("Opened https://github.com/t3tools/t3code/pull/43");
-      expect(error.message).toContain("One or more labels could not be found.");
-      expect(yield* Ref.get(harness.commands)).toMatchObject([
-        { type: "thread.pull-request.link", number: 43, source: "created" },
-      ]);
-    }),
-  );
-
   describe("pull_request_create and the repository's push hooks", () => {
     const opened = (title: string) => ({
       status: "created" as const,

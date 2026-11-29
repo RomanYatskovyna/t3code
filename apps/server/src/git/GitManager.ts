@@ -228,6 +228,8 @@ export class GitManager extends Context.Service<
        * without private pull requests.
        */
       readonly private?: boolean | undefined;
+      /** Added once the pull request is open; a retry finds the open one and adds them again. */
+      readonly labels?: ReadonlyArray<string> | undefined;
       /**
        * For a caller whose own commands wait for a person: the push runs the repository's hooks
        * only when `approvedDigest` is the digest of what it would run, and otherwise fails with
@@ -3232,8 +3234,58 @@ export const make = Effect.gen(function* () {
         detail: "Opened the pull request, but the host does not list it yet to make it a draft.",
       });
     }
+    if (
+      input.labels !== undefined &&
+      !(yield* labelsAdded({ ...input, labels: input.labels }, result))
+    ) {
+      return yield* new GitManagerError({
+        operation: "createPullRequest",
+        cwd: input.cwd,
+        detail: "Opened the pull request, but the host does not list it yet to add its labels.",
+      });
+    }
     return result;
   });
+
+  const openedPullRequestRef = Effect.fn("GitManager.openedPullRequestRef")(function* (
+    projectId: ProjectId,
+    result: GitCreatePullRequestResult,
+  ) {
+    const project = yield* projects.getShell(projectId).pipe(
+      Effect.map(Option.getOrUndefined),
+      Effect.orElseSucceed(() => undefined),
+    );
+    const key = createdPullRequestKey({ pr: result }, project?.repositoryIdentity);
+    return key === null ? null : { projectId, ...key };
+  });
+
+  const labelsAdded = Effect.fn("GitManager.labelsAdded")(
+    function* (
+      input: {
+        readonly cwd: string;
+        readonly projectId: ProjectId;
+        readonly labels: ReadonlyArray<string>;
+      },
+      result: GitCreatePullRequestResult,
+    ) {
+      const ref = yield* openedPullRequestRef(input.projectId, result);
+      if (ref === null) return false;
+      yield* pullRequests.setLabels({ ...ref, labels: input.labels, applied: true });
+      return true;
+    },
+    (effect, input) =>
+      effect.pipe(
+        Effect.mapError(
+          (cause) =>
+            new GitManagerError({
+              operation: "createPullRequest",
+              cwd: input.cwd,
+              detail: "Opened the pull request, but could not add its labels.",
+              cause,
+            }),
+        ),
+      ),
+  );
 
   /** A retry after a failed draft finds the PR it opened, so an open one is checked too. */
   const draftOpened = Effect.fn("GitManager.draftOpened")(
@@ -3241,13 +3293,8 @@ export const make = Effect.gen(function* () {
       input: { readonly cwd: string; readonly projectId: ProjectId },
       result: GitCreatePullRequestResult,
     ) {
-      const project = yield* projects.getShell(input.projectId).pipe(
-        Effect.map(Option.getOrUndefined),
-        Effect.orElseSucceed(() => undefined),
-      );
-      const key = createdPullRequestKey({ pr: result }, project?.repositoryIdentity);
-      if (key === null) return false;
-      const ref = { projectId: input.projectId, ...key };
+      const ref = yield* openedPullRequestRef(input.projectId, result);
+      if (ref === null) return false;
       const isDraft =
         result.status === "opened_existing" &&
         (yield* pullRequests.summary({ ...ref, allowStale: false })).isDraft;

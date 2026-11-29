@@ -1156,6 +1156,7 @@ const make = Effect.gen(function* () {
               baseBranch: input.base,
               draft: input.draft,
               private: input.private,
+              labels: input.labels,
               pushHooks,
             })
             .pipe(
@@ -1233,27 +1234,6 @@ const make = Effect.gen(function* () {
         }
         const target = yield* resolveTarget({ url: created.url }, project);
         yield* linkToThread(thread, target);
-        if (input.labels !== undefined) {
-          yield* pullRequests
-            .setLabels({
-              projectId: project.id,
-              host: target.host,
-              repository: target.repository,
-              number: target.number,
-              labels: input.labels,
-              applied: true,
-            })
-            .pipe(
-              // MCP returns only the message, and the agent needs the host's reason to fix it.
-              Effect.mapError(
-                (error) =>
-                  new PullRequestForgeError({
-                    detail: `Opened ${created.url}, but could not add its labels: ${error.message}`,
-                    cause: error,
-                  }),
-              ),
-            );
-        }
         return {
           ...identityOf(target),
           created: created.status === "created",
