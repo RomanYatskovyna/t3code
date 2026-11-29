@@ -1244,10 +1244,11 @@ const make = Effect.gen(function* () {
               applied: true,
             })
             .pipe(
+              // MCP returns only the message, and the agent needs the host's reason to fix it.
               Effect.mapError(
                 (error) =>
                   new PullRequestForgeError({
-                    detail: `Opened ${created.url}, but could not add its labels. Add them with pull_request_update.`,
+                    detail: `Opened ${created.url}, but could not add its labels: ${error.message}`,
                     cause: error,
                   }),
               ),

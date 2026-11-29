@@ -1308,6 +1308,7 @@ describe("source control tools", () => {
         .call("pull_request_create", { title: "Add tools", body: "Adds tools.", labels: ["skip"] })
         .pipe(Effect.flip);
       expect(error.message).toContain("Opened https://github.com/t3tools/t3code/pull/43");
+      expect(error.message).toContain("One or more labels could not be found.");
       expect(yield* Ref.get(harness.commands)).toMatchObject([
         { type: "thread.pull-request.link", number: 43, source: "created" },
       ]);
